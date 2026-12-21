@@ -1,0 +1,11 @@
+dataset/
+outputs/
+models/
+__pycache__/
+*.pyc
+.venv/
+.env
+*.pt
+*.pth
+*.safetensors
+*.mp4

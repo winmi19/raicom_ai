@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 医疗废物视觉检测系统</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:       #0f1117;
+  --bg2:      #1a1d27;
+  --bg3:      #22263a;
+  --border:   rgba(255,255,255,0.08);
+  --border2:  rgba(255,255,255,0.15);
+  --text:     #e8eaf0;
+  --text2:    #8b90a0;
+  --text3:    #555a6e;
+  --green:    #1D9E75;
+  --green2:   #0d6e52;
+  --green-bg: rgba(29,158,117,0.12);
+  --blue:     #378ADD;
+  --blue-bg:  rgba(55,138,221,0.12);
+  --amber:    #EF9F27;
+  --red:      #E24B4A;
+  --red-bg:   rgba(226,75,74,0.12);
+  --radius:   10px;
+  --radius-sm:6px;
+  --right-w:  268px;
+}
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px; overflow: hidden; }
+
+/* ── 整体布局 ─────────────────────────────────── */
+.app {
+  display: grid;
+  grid-template-rows: auto minmax(0, 45vh) minmax(0, 1fr);
+  height: 100vh;
+  padding: 8px;
+  gap: 8px;
+}
+
+/* ── 顶部栏 ───────────────────────────────────── */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 7px 14px;
+}
+.logo { display: flex; align-items: center; gap: 10px; }
+.logo-icon { width: 30px; height: 30px; border-radius: 8px; background: var(--green); display: flex; align-items: center; justify-content: center; font-size: 15px; }
+.logo-text h1 { font-size: 14px; font-weight: 600; }
+.logo-text p  { font-size: 11px; color: var(--text2); margin-top: 1px; }
+.topbar-right { display: flex; align-items: center; gap: 8px; }
+.timer-box { display: flex; align-items: center; gap: 8px; background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 5px 12px; }
+.timer-num { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--green); }
+.timer-num.warning { color: var(--amber); }
+.timer-num.danger  { color: var(--red); }
+.timer-sub { font-size: 10px; color: var(--text2); }
+.pill { display: flex; align-items: center; gap: 5px; font-size: 12px; padding: 4px 10px; border-radius: 20px; border: 1px solid; }
+.pill-dot { width: 7px; height: 7px; border-radius: 50%; }
+.pill.green { background: var(--green-bg); border-color: rgba(29,158,117,0.3); color: var(--green); }
+.pill.blue  { background: var(--blue-bg);  border-color: rgba(55,138,221,0.3);  color: var(--blue); }
+.pill.gray  { background: var(--bg3); border-color: var(--border); color: var(--text2); }
+
+/* ── 中间主区：两列 ──────────────────────────── */
+.middle {
+  display: grid;
+  grid-template-columns: 1fr var(--right-w);
+  gap: 8px;
+  min-height: 0;
+}
+
+/* 左列：视频 */
+.video-card {
+  display: flex; flex-direction: column;
+  background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: hidden; min-height: 0;
+}
+.video-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 7px 12px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+.video-header-left { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+.badge { font-size: 11px; padding: 2px 7px; border-radius: 4px; background: var(--bg3); color: var(--text2); border: 1px solid var(--border); }
+.video-wrap { position: relative; flex: 1; min-height: 0; background: #0a0c14; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+#videoFeed { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.no-signal { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text3); font-size: 13px; }
+.no-signal-icon { font-size: 36px; }
+.overlay-info {
+  position: absolute; top: 8px; left: 8px;
+  background: rgba(0,0,0,0.65); backdrop-filter: blur(4px);
+  border-radius: var(--radius-sm); padding: 7px 11px; font-size: 12px; line-height: 1.9;
+}
+.ov-label { color: var(--text2); margin-right: 6px; }
+.ov-val.green { color: var(--green); font-weight: 600; }
+.video-footer { display: flex; gap: 6px; padding: 7px 10px; border-top: 1px solid var(--border); flex-shrink: 0; }
+.btn { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; padding: 6px 13px; border-radius: var(--radius-sm); border: 1px solid var(--border2); background: var(--bg3); color: var(--text); cursor: pointer; transition: all .15s; white-space: nowrap; }
+.btn:hover { background: var(--bg); border-color: rgba(255,255,255,.22); }
+.btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+.btn.primary { background: var(--green);  border-color: var(--green);  color: #fff; }
+.btn.primary:hover { background: var(--green2); }
+.btn.danger  { background: var(--red);   border-color: var(--red);   color: #fff; }
+.btn.blue    { background: var(--blue);  border-color: var(--blue);  color: #fff; }
+.btn.amber   { background: var(--amber); border-color: var(--amber); color: #fff; }
+
+/* 右列：推理信息 + 进度，高度跟视频区一致 */
+.right-col {
+  display: flex; flex-direction: column; gap: 8px; min-height: 0;
+}
+.card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+.card-title { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 10px; font-weight: 600; }
+.infer-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.metric-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.metric-row:last-of-type { border-bottom: none; }
+.m-label { font-size: 12px; color: var(--text2); }
+.m-val   { font-size: 13px; font-weight: 600; color: var(--text); }
+.m-val.green { color: var(--green); }
+.m-val.blue  { color: var(--blue); }
+
+/* 检测目标列表（替代坐标块） */
+.det-list { flex: 1; overflow-y: auto; margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
+.det-item { background: var(--bg3); border-radius: var(--radius-sm); padding: 7px 9px; font-size: 12px; }
+.det-item-name { color: var(--green); font-weight: 600; margin-bottom: 2px; }
+.det-item-conf { color: var(--text2); font-size: 11px; }
+.det-empty { color: var(--text3); font-size: 12px; margin-top: 8px; }
+
+/* 进度卡 */
+.progress-card { flex-shrink: 0; }
+.progress-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.progress-big { font-size: 24px; font-weight: 700; color: var(--text); }
+.progress-denom { font-size: 12px; color: var(--text2); }
+.progress-bar { height: 5px; background: var(--bg3); border-radius: 3px; overflow: hidden; }
+.progress-fill { height: 100%; background: var(--green); border-radius: 3px; transition: width .4s ease; }
+
+/* ── 下方区域：历史 + 评分，同样两列对齐 ──── */
+.bottom {
+  display: grid;
+  grid-template-columns: 1fr var(--right-w);
+  gap: 8px;
+  min-height: 0;
+}
+
+/* 历史记录：5列，大缩略图，可滚动 */
+.history-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; min-height: 0; }
+.history-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-shrink: 0; }
+.history-title { font-size: 13px; font-weight: 600; }
+.history-scroll { overflow-y: auto; flex: 1; }
+.history-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 7px;
+  padding-right: 4px;
+}
+.thumb {
+  aspect-ratio: 4/3;
+  border-radius: 6px;
+  background: var(--bg3);
+  border: 2px solid var(--border);
+  position: relative; cursor: pointer; overflow: hidden;
+  transition: border-color .15s, transform .1s;
+}
+.thumb:hover { border-color: var(--border2); transform: scale(1.03); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb.correct { border-color: var(--green); }
+.thumb.wrong   { border-color: var(--red); }
+.thumb.pending { border-color: rgba(239,159,39,0.5); }
+.thumb-badge {
+  position: absolute; bottom: 3px; right: 3px;
+  width: 18px; height: 18px; border-radius: 50%;
+  font-size: 11px; display: flex; align-items: center; justify-content: center; font-weight: 700;
+}
+.badge-ok  { background: var(--green); color: #fff; }
+.badge-err { background: var(--red);   color: #fff; }
+.badge-q   { background: rgba(0,0,0,0.6); color: var(--text2); border: 1px solid var(--border2); }
+.thumb-num { position: absolute; top: 3px; left: 5px; font-size: 10px; color: rgba(255,255,255,.6); font-weight: 600; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+.thumb-del {
+  position: absolute; top: 2px; right: 3px;
+  width: 20px; height: 20px; border-radius: 50%;
+  font-size: 13px; line-height: 20px; text-align: center;
+  color: rgba(255,255,255,0.35); background: rgba(0,0,0,0.45);
+  cursor: pointer; opacity: 0; transition: opacity .2s;
+  z-index: 2; user-select: none;
+}
+.thumb-del:hover { color: var(--red); background: rgba(0,0,0,0.7); }
+.thumb:hover .thumb-del { opacity: 1; }
+.thumb-empty { display: flex; align-items: center; justify-content: center; color: var(--text3); font-size: 20px; height: 100%; }
+
+/* 评分卡 */
+.score-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; }
+.score-big-row { display: flex; align-items: baseline; gap: 5px; margin-bottom: 10px; }
+.score-big-num { font-size: 30px; font-weight: 700; color: var(--green); }
+.score-big-max { font-size: 13px; color: var(--text2); }
+.score-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.score-item { background: var(--bg3); border-radius: var(--radius-sm); padding: 7px 8px; text-align: center; }
+.si-label { font-size: 10px; color: var(--text2); margin-bottom: 3px; }
+.si-val   { font-size: 15px; font-weight: 700; }
+.si-val.green { color: var(--green); }
+.si-val.red   { color: var(--red); }
+.si-val.amber { color: var(--amber); }
+.time-item { background: var(--bg3); border-radius: var(--radius-sm); padding: 7px 8px; text-align: center; margin-bottom: 8px; }
+.export-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 500; padding: 8px; border-radius: var(--radius-sm); border: 1px solid var(--border2); background: var(--bg3); color: var(--text); cursor: pointer; transition: all .15s; margin-top: auto; }
+.export-btn:hover { background: var(--bg); border-color: rgba(255,255,255,.22); }
+
+/* ── 弹窗 ─────────────────────────────────────── */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.82); display: none; align-items: center; justify-content: center; z-index: 100; }
+.modal-overlay.show { display: flex; }
+.modal { background: var(--bg2); border: 1px solid var(--border2); border-radius: var(--radius); padding: 16px; width: min(640px, 92vw); max-height: 90vh; overflow-y: auto; }
+.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.modal-title { font-size: 14px; font-weight: 600; }
+.modal-close { background: none; border: none; color: var(--text2); font-size: 20px; cursor: pointer; }
+.modal-img-wrap { border-radius: var(--radius-sm); overflow: hidden; margin-bottom: 12px; background: #0a0c14; display: flex; align-items: center; justify-content: center; max-height: 360px; }
+.modal-img-wrap img { max-width: 100%; max-height: 360px; object-fit: contain; display: block; }
+.modal-det-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.modal-det-item { background: var(--bg3); border-radius: var(--radius-sm); padding: 9px 12px; display: flex; align-items: center; justify-content: space-between; }
+.mdi-name { font-size: 14px; font-weight: 600; color: var(--green); }
+.mdi-conf { font-size: 13px; color: var(--text2); }
+.modal-no-det { color: var(--text2); font-size: 13px; padding: 10px 0; text-align: center; }
+.modal-actions { display: flex; gap: 8px; }
+.modal-actions .btn { flex: 1; justify-content: center; font-size: 14px; padding: 10px; }
+
+/* ── Toast ────────────────────────────────────── */
+.toast { position: fixed; bottom: 18px; right: 18px; z-index: 200; background: var(--bg2); border: 1px solid var(--border2); border-radius: var(--radius-sm); padding: 9px 15px; font-size: 13px; opacity: 0; transform: translateY(8px); transition: all .25s; pointer-events: none; }
+.toast.show { opacity: 1; transform: translateY(0); }
+.toast.success { border-color: rgba(29,158,117,.5); }
+.toast.error   { border-color: rgba(226,75,74,.5); color: var(--red); }
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 顶部栏 -->
+  <div class="topbar">
+    <div class="logo">
+      <div class="logo-icon">🔬</div>
+      <div class="logo-text">
+        <h1>AI 医疗废物视觉检测系统</h1>
+        <p>安瓿瓶 · 棉球 · 针筒 &nbsp;|&nbsp; YOLOv11 目标检测</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="timer-box">
+        <span>⏱</span>
+        <div>
+          <div class="timer-num" id="timerDisplay">03:00</div>
+          <div class="timer-sub">基准 180 秒</div>
+        </div>
+      </div>
+      <div class="pill green" id="statusPill">
+        <div class="pill-dot" style="background:var(--green)"></div>
+        <span id="statusText">就绪</span>
+      </div>
+      <div class="pill blue">🖥 <span id="deviceBadge">GPU · CUDA</span></div>
+      <div class="pill gray"><span id="fpsBadge">-- FPS</span></div>
+    </div>
+  </div>
+
+  <!-- 中间：视频 + 右侧信息 -->
+  <div class="middle">
+
+    <!-- 左：视频 -->
+    <div class="video-card">
+      <div class="video-header">
+        <div class="video-header-left">
+          📷 实时画面 <span class="badge">USB 摄像头</span>
+        </div>
+        <div style="display:flex;gap:6px">
+          <span class="badge" id="resBadge">-- × --</span>
+          <span class="badge" id="countBadge">0 / 20 张</span>
+        </div>
+      </div>
+      <div class="video-wrap">
+        <img id="videoFeed" src="" alt="" style="display:none">
+        <div class="no-signal" id="noSignal">
+          <div class="no-signal-icon">📡</div>
+          <div>等待摄像头连接…</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:3px">启动后端服务后自动连接</div>
+        </div>
+        <div class="overlay-info" id="overlayInfo" style="display:none">
+          <div><span class="ov-label">检测目标</span><span class="ov-val green" id="ovClass">--</span></div>
+          <div><span class="ov-label">置信度</span><span id="ovConf">--</span></div>
+          <div><span class="ov-label">目标数量</span><span id="ovCount">0</span></div>
+        </div>
+      </div>
+      <div class="video-footer">
+        <button class="btn primary" id="btnStart" onclick="startInfer()">▶ 开始推理</button>
+        <button class="btn" id="btnStop" onclick="stopInfer()" disabled>⏹ 停止</button>
+        <button class="btn blue" id="btnCapture" onclick="capture()" disabled>📷 手动抓图</button>
+        <button class="btn amber" id="btnAuto" onclick="autoCapture()" disabled>⚡ 自动抓图</button>
+        <button class="btn" onclick="resetAll()" style="margin-left:auto">🔄 重置</button>
+      </div>
+    </div>
+
+    <!-- 右：推理信息 + 进度 -->
+    <div class="right-col">
+
+      <div class="card infer-card">
+        <div class="card-title">当前推理结果</div>
+        <div class="metric-row">
+          <span class="m-label">主要类别</span>
+          <span class="m-val green" id="infoClass">--</span>
+        </div>
+        <div class="metric-row">
+          <span class="m-label">最高置信度</span>
+          <span class="m-val" id="infoConf">--</span>
+        </div>
+        <div class="metric-row">
+          <span class="m-label">检测数量</span>
+          <span class="m-val blue" id="infoCount">0 个</span>
+        </div>
+        <div class="det-list" id="detList">
+          <div class="det-empty">推理后显示检测目标…</div>
+        </div>
+      </div>
+
+      <div class="card progress-card">
+        <div class="card-title">抓图进度</div>
+        <div class="progress-header">
+          <div><span class="progress-big" id="progressNum">0</span><span class="progress-denom"> / 20</span></div>
+          <span style="font-size:11px;color:var(--text2)" id="progressRemain">剩余 20 张</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="progressFill" style="width:0%"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 下方：历史记录 + 评分 -->
+  <div class="bottom">
+
+    <div class="history-card">
+      <div class="history-header">
+        <span class="history-title">🖼 历史记录 <span style="font-size:11px;font-weight:400;color:var(--text2)">（点击图片判分）</span></span>
+        <span style="font-size:12px;color:var(--text2)" id="judgedCount">已判定 0 / 0 张</span>
+      </div>
+      <div class="history-scroll">
+        <div class="history-grid" id="historyGrid"></div>
+      </div>
+    </div>
+
+    <div class="score-card">
+      <div class="card-title">实时评分汇总</div>
+      <div class="score-big-row">
+        <div class="score-big-num" id="scoreBig">0.00</div>
+        <div class="score-big-max">/ 35.00 分</div>
+      </div>
+      <div class="score-grid">
+        <div class="score-item"><div class="si-label">✅ 正确</div><div class="si-val green" id="scCorrect">0</div></div>
+        <div class="score-item"><div class="si-label">❌ 错误</div><div class="si-val red"   id="scWrong">0</div></div>
+        <div class="score-item"><div class="si-label">❓ 待判定</div><div class="si-val amber" id="scPending">0</div></div>
+        <div class="score-item"><div class="si-label">每张分值</div><div class="si-val" style="color:var(--text)">1.75</div></div>
+      </div>
+      <div class="time-item">
+        <div class="si-label">⏱ 时效得分（参考）</div>
+        <div class="si-val" id="scTimeScore" style="color:var(--blue)">15.00</div>
+      </div>
+      <button class="export-btn" onclick="exportReport()">📄 导出评分报告</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- 弹窗 -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="modalTitle">截图详情</span>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <!-- 图片展示区 -->
+    <div class="modal-img-wrap">
+      <img id="modalImg" src="" alt="截图">
+    </div>
+    <!-- 检测结果（只显示类别+置信度，不显示坐标） -->
+    <div id="modalDetList" class="modal-det-list"></div>
+    <div class="modal-actions">
+      <button class="btn primary" onclick="setVerdict(true)">✓ 正确</button>
+      <button class="btn danger"  onclick="setVerdict(false)">✗ 错误</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let ws = null;
+let captures = [];
+let currentModal = -1;
+let fpsCounter = 0;
+let lastFpsTime = Date.now();
+let inferring = false;
+
+function connectWS() {
+  ws = new WebSocket(`ws://${location.host}/ws/stream`);
+  ws.onopen = () => {
+    document.getElementById('noSignal').style.display = 'none';
+    document.getElementById('videoFeed').style.display = 'block';
+    showToast('摄像头已连接', 'success');
+  };
+  ws.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    document.getElementById('videoFeed').src = 'data:image/jpeg;base64,' + data.image;
+    updateTimerDisplay(data.timer);
+    updateDetections(data.detections);
+    updateCaptureProgress(data.captures);
+    fpsCounter++;
+    const now = Date.now();
+    if (now - lastFpsTime >= 1000) {
+      document.getElementById('fpsBadge').textContent = `${fpsCounter} FPS`;
+      fpsCounter = 0; lastFpsTime = now;
+    }
+  };
+  ws.onclose = () => {
+    document.getElementById('noSignal').style.display = 'flex';
+    document.getElementById('videoFeed').style.display = 'none';
+    setTimeout(connectWS, 2000);
+  };
+  ws.onerror = () => ws.close();
+}
+
+function updateTimerDisplay(seconds) {
+  const m = String(Math.floor(seconds / 60)).padStart(2,'0');
+  const s = String(seconds % 60).padStart(2,'0');
+  const el = document.getElementById('timerDisplay');
+  el.textContent = `${m}:${s}`;
+  el.className = 'timer-num' + (seconds <= 30 ? ' danger' : seconds <= 60 ? ' warning' : '');
+  const elapsed = 180 - seconds;
+  const overtime = Math.max(0, elapsed - 180);
+  document.getElementById('scTimeScore').textContent = Math.max(0, 15 - overtime * 0.5).toFixed(2);
+}
+
+function updateDetections(dets) {
+  const active = inferring && dets.length > 0;
+  document.getElementById('overlayInfo').style.display = active ? 'block' : 'none';
+  if (!active) {
+    document.getElementById('infoClass').textContent = '--';
+    document.getElementById('infoConf').textContent  = '--';
+    document.getElementById('infoCount').textContent = '0 个';
+    document.getElementById('detList').innerHTML = '<div class="det-empty">推理后显示检测目标…</div>';
+    document.getElementById('ovClass').textContent = '--';
+    document.getElementById('ovConf').textContent  = '--';
+    document.getElementById('ovCount').textContent  = '0';
+    return;
+  }
+  const top = dets.reduce((a,b) => a.confidence > b.confidence ? a : b);
+  document.getElementById('infoClass').textContent = top.class_name;
+  document.getElementById('infoConf').textContent  = (top.confidence*100).toFixed(1) + '%';
+  document.getElementById('infoCount').textContent = dets.length + ' 个';
+  document.getElementById('ovClass').textContent   = top.class_name;
+  document.getElementById('ovConf').textContent    = (top.confidence*100).toFixed(1) + '%';
+  document.getElementById('ovCount').textContent   = dets.length;
+  // 检测列表（仅类别+置信度）
+  document.getElementById('detList').innerHTML = dets.map((d,i) => `
+    <div class="det-item">
+      <div class="det-item-name">目标${i+1}：${d.class_name}</div>
+      <div class="det-item-conf">置信度 ${(d.confidence*100).toFixed(1)}%</div>
+    </div>`).join('');
+}
+
+function updateCaptureProgress(count) {
+  document.getElementById('progressNum').textContent    = count;
+  document.getElementById('progressRemain').textContent = `剩余 ${20-count} 张`;
+  document.getElementById('progressFill').style.width   = (count/20*100) + '%';
+  document.getElementById('countBadge').textContent     = `${count} / 20 张`;
+}
+
+async function startInfer() {
+  const r = await fetch('/api/start', {method:'POST'});
+  const d = await r.json();
+  if (d.ok) {
+    inferring = true;
+    document.getElementById('btnStart').disabled   = true;
+    document.getElementById('btnStop').disabled    = false;
+    document.getElementById('btnCapture').disabled = false;
+    document.getElementById('btnAuto').disabled    = false;
+    setStatus('推理中','green');
+    showToast('推理已开始，计时器启动','success');
+  }
+}
+
+async function stopInfer() {
+  await fetch('/api/stop', {method:'POST'});
+  inferring = false;
+  document.getElementById('btnStart').disabled   = false;
+  document.getElementById('btnStop').disabled    = true;
+  document.getElementById('btnCapture').disabled = true;
+  document.getElementById('btnAuto').disabled    = true;
+  setStatus('已停止','gray');
+  showToast('推理已停止');
+}
+
+async function capture() {
+  const r = await fetch('/api/capture', {method:'POST'});
+  const d = await r.json();
+  if (d.ok) { await refreshHistory(); showToast(`第 ${d.count} 张已保存`,'success'); }
+  else showToast(d.msg,'error');
+}
+
+async function autoCapture() {
+  await fetch('/api/auto_capture', {method:'POST'});
+  setStatus('自动抓图中','green');
+  showToast('自动抓图已启动');
+  const poll = setInterval(async () => {
+    await refreshHistory();
+    if (captures.length >= 20) { clearInterval(poll); showToast('20 张采集完成！','success'); }
+  }, 1500);
+}
+
+async function deleteCapture(index) {
+  const cap = captures[index];
+  if (!cap) return;
+  const r = await fetch(`/api/capture/${index}`, {method:'DELETE'});
+  const d = await r.json();
+  if (d.ok) {
+    if (currentModal === index) closeModal();
+    await refreshHistory();
+    showToast(`已删除 #${index+1} (${d.count}/20)`);
+  } else {
+    showToast(d.msg, 'error');
+  }
+}
+
+async function resetAll() {
+  if (!confirm('确定要重置所有数据吗？')) return;
+  await fetch('/api/reset', {method:'POST'});
+  captures = []; inferring = false;
+  document.getElementById('btnStart').disabled   = false;
+  document.getElementById('btnStop').disabled    = true;
+  document.getElementById('btnCapture').disabled = true;
+  document.getElementById('btnAuto').disabled    = true;
+  setStatus('就绪','green');
+  updateCaptureProgress(0);
+  renderHistory();
+  updateScore({correct:0,wrong:0,pending:0,score:0,time_score:15});
+  showToast('已重置');
+}
+
+async function refreshHistory() {
+  const r = await fetch('/api/history');
+  const d = await r.json();
+  captures = d.captures;
+  renderHistory();
+  const score = await getScore();
+  updateScore(score);
+  // 满额自动停表后更新按钮状态
+  if (captures.length >= 20 && inferring) {
+    inferring = false;
+    document.getElementById('btnStart').disabled   = false;
+    document.getElementById('btnStop').disabled    = true;
+    document.getElementById('btnCapture').disabled = true;
+    document.getElementById('btnAuto').disabled    = true;
+    setStatus('已完成','blue');
+  }
+}
+
+function renderHistory() {
+  const grid = document.getElementById('historyGrid');
+
+  for (let i = 0; i < 20; i++) {
+    const cap = captures[i];
+    let div = grid.querySelector(`[data-index="${i}"]`);
+
+    // 格子不存在才创建
+    if (!div) {
+      div = document.createElement('div');
+      div.dataset.index = i;
+      div.className = 'thumb';
+      grid.appendChild(div);
+    }
+
+    if (cap) {
+      // 图片只在第一次出现时加载，之后不重建
+      if (!div.querySelector('img')) {
+        div.innerHTML = `
+          <span class="thumb-num">${i+1}</span>
+          <span class="thumb-del">×</span>
+          <img src="/captures/${cap.filename}" alt="截图${i+1}">
+          <span class="thumb-badge badge-q">?</span>`;
+        div.onclick = () => openModal(i);
+        div.ondblclick = (e) => { e.preventDefault(); deleteCapture(i); };
+        const delBtn = div.querySelector('.thumb-del');
+        if (delBtn) delBtn.onclick = (e) => { e.stopPropagation(); deleteCapture(i); };
+      }
+
+      // 只更新判定状态（badge 和边框颜色）
+      const badge = div.querySelector('.thumb-badge');
+      if (cap.verdict === true) {
+        div.className = 'thumb correct';
+        badge.className = 'thumb-badge badge-ok';
+        badge.textContent = '✓';
+      } else if (cap.verdict === false) {
+        div.className = 'thumb wrong';
+        badge.className = 'thumb-badge badge-err';
+        badge.textContent = '✗';
+      } else {
+        div.className = 'thumb pending';
+        badge.className = 'thumb-badge badge-q';
+        badge.textContent = '?';
+      }
+    } else {
+      // 空格子
+      if (!div.querySelector('.thumb-empty')) {
+        div.className = 'thumb';
+        div.innerHTML = `<span class="thumb-num">${i+1}</span><div class="thumb-empty">+</div>`;
+      }
+    }
+  }
+
+  const judged = captures.filter(c => c.verdict !== null).length;
+  document.getElementById('judgedCount').textContent = `已判定 ${judged} / ${captures.length} 张`;
+}
+
+function openModal(index) {
+  const cap = captures[index];
+  if (!cap) return;
+  currentModal = index;
+  const time = cap.timestamp ? cap.timestamp.split('T')[1].split('.')[0] : '';
+  document.getElementById('modalTitle').textContent = `截图 #${index+1}  ${time}`;
+  document.getElementById('modalImg').src = `/captures/${cap.filename}?t=${Date.now()}`;
+  // 只显示类别和置信度，不显示坐标
+  const dets = cap.detections || [];
+  if (dets.length > 0) {
+    document.getElementById('modalDetList').innerHTML = dets.map((d,i) => `
+      <div class="modal-det-item">
+        <span class="mdi-name">目标${i+1}：${d.class_name}</span>
+        <span class="mdi-conf">置信度 ${(d.confidence*100).toFixed(1)}%</span>
+      </div>`).join('');
+  } else {
+    document.getElementById('modalDetList').innerHTML = '<div class="modal-no-det">本张未检测到目标</div>';
+  }
+  document.getElementById('modalOverlay').classList.add('show');
+}
+
+function closeModal(e) {
+  if (!e || e.target===document.getElementById('modalOverlay') || e.currentTarget?.classList.contains('modal-close')) {
+    document.getElementById('modalOverlay').classList.remove('show');
+    currentModal = -1;
+  }
+}
+
+async function setVerdict(correct) {
+  if (currentModal < 0) return;
+  const r = await fetch(`/api/verdict/${currentModal}`, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({verdict: correct})
+  });
+  const d = await r.json();
+  if (d.ok) {
+    captures[currentModal].verdict = correct;
+    renderHistory();
+    updateScore(await getScore());
+    closeModal();
+    showToast(correct ? `✓ 正确（+1.75分）` : `✗ 已标记错误`, correct?'success':'error');
+  }
+}
+
+async function getScore() {
+  const r = await fetch('/api/score');
+  return r.json();
+}
+
+function updateScore(d) {
+  document.getElementById('scoreBig').textContent  = d.score!==undefined ? d.score.toFixed(2) : '0.00';
+  document.getElementById('scCorrect').textContent = d.correct  ?? 0;
+  document.getElementById('scWrong').textContent   = d.wrong    ?? 0;
+  document.getElementById('scPending').textContent = d.pending  ?? 0;
+  if (d.time_score!==undefined) document.getElementById('scTimeScore').textContent = d.time_score.toFixed(2);
+}
+
+async function exportReport() {
+  const score = await getScore();
+  const lines = [
+    'AI 医疗废物视觉检测系统 — 评分报告',
+    '='.repeat(40),
+    `导出时间：${new Date().toLocaleString('zh-CN')}`,
+    '',
+    `总抓图数：${captures.length} / 20`,
+    `正确数量：${score.correct}`,
+    `错误数量：${score.wrong}`,
+    `待判定：  ${score.pending}`,
+    `当前得分：${score.score.toFixed(2)} / 35.00 分`,
+    `推理用时：${score.elapsed} 秒（基准 180 秒）`,
+    `超时秒数：${score.overtime} 秒`,
+    `时效得分：${score.time_score.toFixed(2)} / 15 分`,
+    '',
+    '── 逐张详情 ──',
+    ...captures.map((c,i) => {
+      const v = c.verdict===true?'✓ 正确':c.verdict===false?'✗ 错误':'? 待判定';
+      const dets = (c.detections||[]).map(d=>`${d.class_name}(${(d.confidence*100).toFixed(0)}%)`).join(' ');
+      return `#${String(i+1).padStart(2,'0')} ${v}  检测：${dets||'无目标'}`;
+    }),
+  ];
+  const blob = new Blob([lines.join('\n')], {type:'text/plain;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href=url; a.download=`评分报告_${new Date().toLocaleDateString('zh-CN').replace(/\//g,'')}.txt`;
+  a.click(); URL.revokeObjectURL(url);
+  showToast('报告已导出','success');
+}
+
+function setStatus(text, type) {
+  const el = document.getElementById('statusPill');
+  el.className = `pill ${type}`;
+  document.getElementById('statusText').textContent = text;
+  const dot = el.querySelector('.pill-dot');
+  if (dot) dot.style.background = type==='green'?'var(--green)':type==='red'?'var(--red)':'var(--text2)';
+}
+
+let toastTimer = null;
+function showToast(msg, type='') {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.className = `toast show ${type}`;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+renderHistory();
+connectWS();
+setInterval(refreshHistory, 3000);
+</script>
+</body>
+</html>
